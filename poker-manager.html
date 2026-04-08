@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🃏 Poker Manager</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #111827; color: #f9fafb; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    input[type=number] { -moz-appearance: textfield; }
+    button:active { opacity: 0.8; transform: scale(0.97); }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #1f2937; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    // ── Helpers ──────────────────────────────────────────────────
+    const fmt = (chips) => {
+      const abs = Math.abs(chips * 1000);
+      const sign = chips < 0 ? "-" : "";
+      return sign + new Intl.NumberFormat("vi-VN").format(abs) + "đ";
+    };
+    const fmtSign = (n) => (n > 0 ? "+" : "") + n;
+    const MEDALS = ["🥇", "🥈", "🥉"];
+
+    // ── Shared styles ────────────────────────────────────────────
+    const S = {
+      card: { background: "#1f2937", borderRadius: 16, padding: 16, marginBottom: 12 },
+      label: { fontSize: 13, color: "#9ca3af", fontWeight: 600, letterSpacing: "0.02em", display: "block" },
+      input: {
+        background: "#111827", border: "1px solid #374151", borderRadius: 10,
+        padding: "10px 12px", color: "#f9fafb", fontSize: 15, outline: "none",
+        fontFamily: "inherit", width: "100%",
+      },
+      btn: { border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 700, cursor: "pointer", fontSize: 14, fontFamily: "inherit" },
+    };
+    const btn = (color, text = "#fff") => ({ ...S.btn, background: color, color: text });
+    const btnGreen  = btn("#16a34a");
+    const btnBlue   = btn("#2563eb");
+    const btnYellow = btn("#d97706");
+    const btnRed    = btn("#b91c1c");
+    const btnOutline = { ...S.btn, background: "transparent", color: "#d1d5db", border: "1px solid #4b5563" };
+
+    // ════════════════════════════════════════════════════════════
+    //  MAIN APP
+    // ════════════════════════════════════════════════════════════
+    function App() {
+      const [stage, setStage]           = useState("setup"); // setup | playing | results
+      const [players, setPlayers]       = useState([]);
+      const [newName, setNewName]       = useState("");
+      const [defaultBuyIn, setDefault]  = useState(400);
+      const [fund, setFund]             = useState(0);
+      const [fundInput, setFundInput]   = useState("");
+      const [rebuyTarget, setRebuy]     = useState(null);
+      const [rebuyAmt, setRebuyAmt]     = useState(400);
+      const [expanded, setExpanded]     = useState(null);
+      const [finalChips, setFinal]      = useState({});
+
+      const totalBought = players.reduce((s, p) => s + p.totalBought, 0);
+      const totalFinal  = Object.values(finalChips).reduce((s, v) => s + (parseInt(v) || 0), 0);
+      const balance     = totalFinal + fund - totalBought;
+
+      // ── Setup ───────────────────────────────────────────────
+      const addPlayer = () => {
+        const name = newName.trim();
+        if (!name) return;
+        setPlayers(prev => [...prev, {
+          id: Date.now() + Math.random(), name,
+          buys: [{ amount: defaultBuyIn, label: "Mua ban đầu" }],
+          totalBought: defaultBuyIn,
+        }]);
+        setNewName("");
+      };
+
+      const startGame = () => {
+        if (players.length < 2) return;
+        const fc = {};
+        players.forEach(p => fc[p.id] = "");
+        setFinal(fc); setFund(0); setStage("playing");
+      };
+
+      // ── Playing ─────────────────────────────────────────────
+      const confirmRebuy = () => {
+        if (!rebuyTarget || !rebuyAmt) return;
+        setPlayers(prev => prev.map(p => p.id !== rebuyTarget.id ? p : {
+          ...p,
+          buys: [...p.buys, { amount: rebuyAmt, label: `Rebuy #${p.buys.length}` }],
+          totalBought: p.totalBought + rebuyAmt,
+        }));
+        setRebuy(null);
+      };
+
+      const addFund = () => {
+        const amt = parseInt(fundInput);
+        if (isNaN(amt) || amt <= 0) return;
+        setFund(f => f + amt); setFundInput("");
+      };
+
+      const resetGame = () => {
+        setStage("setup"); setPlayers([]); setNewName(""); setDefault(400);
+        setFund(0); setFundInput(""); setFinal({}); setExpanded(null);
+      };
+
+      // ════════════════════
+      //  SETUP
+      // ════════════════════
+      if (stage === "setup") return (
+        <div style={{ minHeight: "100vh", background: "#111827", padding: 16 }}>
+          <div style={{ maxWidth: 480, margin: "0 auto" }}>
+
+            {/* Header */}
+            <div style={{ textAlign: "center", padding: "32px 0 24px" }}>
+              <div style={{ fontSize: 56 }}>🃏</div>
+              <h1 style={{ fontSize: 28, fontWeight: 800, color: "#4ade80", margin: "8px 0 4px" }}>Poker Manager</h1>
+              <p style={{ color: "#9ca3af", fontSize: 14 }}>Quản lý phỉnh &amp; tính toán thắng / thua</p>
+            </div>
+
+            {/* Default buy-in */}
+            <div style={S.card}>
+              <label style={S.label}>Số phỉnh mua mặc định / người</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+                <input type="number" value={defaultBuyIn}
+                  onChange={e => setDefault(parseInt(e.target.value) || 0)}
+                  style={{ ...S.input, width: 110, fontSize: 20, fontWeight: 700 }} />
+                <span style={{ color: "#9ca3af" }}>phỉnh</span>
+                <span style={{ marginLeft: "auto", color: "#4ade80", fontWeight: 600 }}>{fmt(defaultBuyIn)}</span>
+              </div>
+            </div>
+
+            {/* Add player */}
+            <div style={S.card}>
+              <label style={S.label}>Thêm người chơi</label>
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <input type="text" placeholder="Nhập tên..." value={newName}
+                  onChange={e => setNewName(e.target.value)}
+                  onKeyDown={e => e.key === "Enter" && addPlayer()}
+                  style={{ ...S.input, flex: 1 }} />
+                <button onClick={addPlayer} style={{ ...btnGreen, whiteSpace: "nowrap" }}>+ Thêm</button>
+              </div>
+            </div>
+
+            {/* Player list */}
+            {players.length > 0 && (
+              <div style={S.card}>
+                <label style={S.label}>Danh sách ({players.length} người)</label>
+                <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+                  {players.map((p, i) => (
+                    <div key={p.id} style={{ display: "flex", alignItems: "center", background: "#111827", borderRadius: 12, padding: "10px 14px" }}>
+                      <span style={{ width: 28, height: 28, background: "#16a34a", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, marginRight: 12, flexShrink: 0 }}>{i + 1}</span>
+                      <span style={{ flex: 1, fontWeight: 600 }}>{p.name}</span>
+                      <span style={{ color: "#4ade80", fontSize: 13, marginRight: 12 }}>{p.totalBought} phỉnh</span>
+                      <button onClick={() => setPlayers(prev => prev.filter(x => x.id !== p.id))}
+                        style={{ background: "none", border: "none", color: "#6b7280", cursor: "pointer", fontSize: 16 }}>✕</button>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid #374151", display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                  <span style={{ color: "#9ca3af" }}>Tổng phỉnh ban đầu:</span>
+                  <span style={{ color: "#fbbf24", fontWeight: 700 }}>{totalBought} phỉnh = {fmt(totalBought)}</span>
+                </div>
+              </div>
+            )}
+
+            <button onClick={startGame} disabled={players.length < 2}
+              style={{ ...btnGreen, width: "100%", padding: 16, fontSize: 16, borderRadius: 16, opacity: players.length < 2 ? 0.4 : 1, cursor: players.length < 2 ? "not-allowed" : "pointer" }}>
+              {players.length < 2 ? "Cần ít nhất 2 người chơi" : `🎮  Bắt đầu game (${players.length} người)`}
+            </button>
+          </div>
+        </div>
+      );
+
+      // ════════════════════
+      //  PLAYING
+      // ════════════════════
+      if (stage === "playing") {
+        const circulation = totalBought - fund;
+        return (
+          <div style={{ minHeight: "100vh", background: "#111827", padding: 16 }}>
+            <div style={{ maxWidth: 480, margin: "0 auto" }}>
+
+              {/* Top bar */}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, paddingTop: 8 }}>
+                <div>
+                  <h1 style={{ fontSize: 22, fontWeight: 800, color: "#4ade80" }}>🃏 Đang chơi</h1>
+                  <p style={{ color: "#9ca3af", fontSize: 13, marginTop: 2 }}>Tổng phỉnh: {totalBought} · {fmt(totalBought)}</p>
+                </div>
+                <button onClick={() => setStage("results")} style={{ ...btnYellow, fontSize: 13 }}>Kết thúc →</button>
+              </div>
+
+              {/* Fund */}
+              <div style={{ ...S.card, border: "1px solid rgba(234,179,8,0.4)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+                  <div>
+                    <div style={{ color: "#fbbf24", fontWeight: 700, fontSize: 15 }}>💰 Quỹ chung</div>
+                    <div style={{ fontSize: 30, fontWeight: 800, margin: "2px 0" }}>{fund}</div>
+                    <div style={{ color: "#fbbf24", fontSize: 13 }}>{fmt(fund)}</div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ color: "#9ca3af", fontSize: 12 }}>Đang lưu hành</div>
+                    <div style={{ fontSize: 22, fontWeight: 700, color: "#60a5fa" }}>{circulation}</div>
+                    <div style={{ color: "#60a5fa", fontSize: 13 }}>{fmt(circulation)}</div>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {[10, 50, 100].map(n => (
+                    <button key={n} onClick={() => setFund(f => f + n)}
+                      style={{ ...btnOutline, flex: 1, minWidth: 52, padding: "7px 0", fontSize: 13 }}>+{n}</button>
+                  ))}
+                  <input type="number" placeholder="Số khác..." value={fundInput}
+                    onChange={e => setFundInput(e.target.value)}
+                    onKeyDown={e => e.key === "Enter" && addFund()}
+                    style={{ ...S.input, flex: 2, minWidth: 80, fontSize: 13 }} />
+                  <button onClick={addFund} style={{ ...btnYellow, fontSize: 13, whiteSpace: "nowrap" }}>+ Thêm</button>
+                </div>
+              </div>
+
+              {/* Players */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}>
+                {players.map((p, i) => (
+                  <div key={p.id} style={S.card}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <span style={{ width: 36, height: 36, background: "#166534", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{i + 1}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>{p.name}</div>
+                        <div style={{ color: "#9ca3af", fontSize: 12 }}>
+                          Đã mua: <span style={{ color: "#f9fafb", fontWeight: 600 }}>{p.totalBought}</span>
+                          <span style={{ color: "#6b7280" }}> phỉnh ({fmt(p.totalBought)})</span>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                        <button onClick={() => setExpanded(expanded === p.id ? null : p.id)}
+                          style={{ ...btnOutline, fontSize: 11, padding: "5px 9px" }}>
+                          {p.buys.length} lần {expanded === p.id ? "▲" : "▼"}
+                        </button>
+                        <button onClick={() => { setRebuy(p); setRebuyAmt(defaultBuyIn); }}
+                          style={{ ...btnBlue, fontSize: 13 }}>+ Rebuy</button>
+                      </div>
+                    </div>
+
+                    {expanded === p.id && (
+                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid #374151" }}>
+                        <div style={{ color: "#9ca3af", fontSize: 12, marginBottom: 8 }}>Lịch sử mua phỉnh:</div>
+                        {p.buys.map((b, bi) => (
+                          <div key={bi} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "3px 0" }}>
+                            <span style={{ color: "#9ca3af" }}>{b.label}</span>
+                            <span style={{ color: "#4ade80", fontWeight: 600 }}>+{b.amount} phỉnh</span>
+                          </div>
+                        ))}
+                        <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 13, paddingTop: 8, borderTop: "1px solid #374151", marginTop: 6 }}>
+                          <span>Tổng</span>
+                          <span>{p.totalBought} phỉnh = {fmt(p.totalBought)}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <button onClick={() => setStage("results")}
+                style={{ ...btnRed, width: "100%", padding: 15, fontSize: 15, borderRadius: 16 }}>
+                🏁 Kết thúc &amp; Tính kết quả
+              </button>
+            </div>
+
+            {/* Rebuy modal */}
+            {rebuyTarget && (
+              <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 99 }}>
+                <div style={{ background: "#1f2937", borderRadius: 20, padding: 24, width: "100%", maxWidth: 340 }}>
+                  <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 4 }}>Rebuy</h3>
+                  <p style={{ color: "#9ca3af", fontSize: 14, marginBottom: 16 }}>{rebuyTarget.name}</p>
+                  <label style={{ ...S.label, marginBottom: 8 }}>Số phỉnh mua thêm</label>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                    {[200, 400, 600].map(n => (
+                      <button key={n} onClick={() => setRebuyAmt(n)}
+                        style={{ ...btnOutline, flex: 1, padding: "8px 0", background: rebuyAmt === n ? "#16a34a" : "transparent", borderColor: rebuyAmt === n ? "#16a34a" : "#4b5563" }}>
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <input type="number" value={rebuyAmt}
+                    onChange={e => setRebuyAmt(parseInt(e.target.value) || 0)}
+                    style={{ ...S.input, fontSize: 24, fontWeight: 700, textAlign: "center" }}
+                    autoFocus />
+                  <div style={{ color: "#4ade80", fontSize: 14, margin: "8px 0 18px", textAlign: "center" }}>{fmt(rebuyAmt)}</div>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <button onClick={() => setRebuy(null)} style={{ ...btnOutline, flex: 1, padding: 12 }}>Hủy</button>
+                    <button onClick={confirmRebuy} style={{ ...btnBlue, flex: 1, padding: 12 }}>✓ Xác nhận</button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      // ════════════════════
+      //  RESULTS
+      // ════════════════════
+      if (stage === "results") {
+        const results = players.map(p => ({
+          ...p,
+          final: parseInt(finalChips[p.id]) || 0,
+          winLoss: (parseInt(finalChips[p.id]) || 0) - p.totalBought,
+        }));
+        const sorted    = [...results].sort((a, b) => b.winLoss - a.winLoss);
+        const isBalanced = balance === 0;
+        const allFilled  = players.every(p => finalChips[p.id] !== "" && finalChips[p.id] !== undefined);
+
+        return (
+          <div style={{ minHeight: "100vh", background: "#111827", padding: 16 }}>
+            <div style={{ maxWidth: 480, margin: "0 auto" }}>
+
+              <div style={{ textAlign: "center", padding: "28px 0 20px" }}>
+                <div style={{ fontSize: 48 }}>🏆</div>
+                <h1 style={{ fontSize: 24, fontWeight: 800, marginTop: 8 }}>Kết quả game</h1>
+              </div>
+
+              {/* Final chip inputs */}
+              <div style={S.card}>
+                <label style={{ ...S.label, marginBottom: 12 }}>Nhập số phỉnh còn lại của mỗi người</label>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {players.map(p => {
+                    const val  = parseInt(finalChips[p.id]) || 0;
+                    const diff = val - p.totalBought;
+                    const filled = finalChips[p.id] !== "";
+                    return (
+                      <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ flex: 1, fontWeight: 600, fontSize: 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
+                        <span style={{ color: "#6b7280", fontSize: 11, whiteSpace: "nowrap" }}>mua:{p.totalBought}</span>
+                        <input type="number" placeholder="0" value={finalChips[p.id]}
+                          onChange={e => setFinal(prev => ({ ...prev, [p.id]: e.target.value }))}
+                          style={{ ...S.input, width: 90, textAlign: "right", fontWeight: 700 }} />
+                        {filled && (
+                          <span style={{ width: 52, textAlign: "right", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", color: diff > 0 ? "#4ade80" : diff < 0 ? "#f87171" : "#9ca3af" }}>
+                            {fmtSign(diff)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Fund */}
+              <div style={{ ...S.card, border: "1px solid rgba(234,179,8,0.4)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span style={{ color: "#fbbf24", fontWeight: 700, flex: 1 }}>💰 Quỹ chung</span>
+                  <input type="number" value={fund}
+                    onChange={e => setFund(parseInt(e.target.value) || 0)}
+                    style={{ ...S.input, width: 90, textAlign: "right", fontWeight: 700 }} />
+                  <span style={{ color: "#9ca3af", fontSize: 13, whiteSpace: "nowrap" }}>phỉnh</span>
+                </div>
+                <div style={{ textAlign: "right", color: "#fbbf24", fontSize: 13, marginTop: 6 }}>{fmt(fund)}</div>
+              </div>
+
+              {/* Balance */}
+              <div style={{ ...S.card, border: `1px solid ${isBalanced ? "rgba(74,222,128,0.4)" : "rgba(248,113,113,0.4)"}`, background: isBalanced ? "rgba(20,83,45,0.3)" : "rgba(127,29,29,0.3)" }}>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <span style={{ fontSize: 22 }}>{isBalanced ? "✅" : "⚠️"}</span>
+                  <div>
+                    <div style={{ fontWeight: 700, color: isBalanced ? "#4ade80" : "#f87171", fontSize: 15 }}>
+                      {isBalanced ? "Số phỉnh cân bằng!" : "Số phỉnh chưa khớp!"}
+                    </div>
+                    <div style={{ color: "#9ca3af", fontSize: 12, marginTop: 4, lineHeight: 1.7 }}>
+                      Tổng mua: <b style={{ color: "#f9fafb" }}>{totalBought}</b>
+                      &nbsp;|&nbsp;Cuối game: <b style={{ color: "#f9fafb" }}>{totalFinal}</b>
+                      &nbsp;|&nbsp;Quỹ: <b style={{ color: "#fbbf24" }}>{fund}</b>
+                      <br />
+                      Chênh lệch: <b style={{ color: balance === 0 ? "#4ade80" : "#f87171" }}>{balance > 0 ? "+" : ""}{balance} phỉnh</b>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Ranking */}
+              {allFilled && (
+                <div style={S.card}>
+                  <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 14 }}>🏅 Xếp hạng thắng / thua</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {sorted.map((p, i) => (
+                      <div key={p.id} style={{
+                        display: "flex", alignItems: "center", gap: 12,
+                        background: p.winLoss > 0 ? "rgba(20,83,45,0.6)" : p.winLoss < 0 ? "rgba(127,29,29,0.5)" : "#111827",
+                        borderRadius: 14, padding: "12px 14px",
+                        border: i === 0 ? "1px solid rgba(251,191,36,0.4)" : "1px solid transparent",
+                      }}>
+                        <span style={{ fontSize: 22, width: 30, textAlign: "center", flexShrink: 0 }}>
+                          {MEDALS[i] || `${i + 1}`}
+                        </span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 15 }}>{p.name}</div>
+                          <div style={{ color: "#9ca3af", fontSize: 12 }}>Mua: {p.totalBought} · Còn: {p.final}</div>
+                        </div>
+                        <div style={{ textAlign: "right", flexShrink: 0 }}>
+                          <div style={{ fontWeight: 800, fontSize: 20, color: p.winLoss > 0 ? "#4ade80" : p.winLoss < 0 ? "#f87171" : "#9ca3af" }}>
+                            {p.winLoss > 0 ? "+" : ""}{p.winLoss}
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: p.winLoss > 0 ? "#4ade80" : p.winLoss < 0 ? "#f87171" : "#9ca3af" }}>
+                            {p.winLoss >= 0 ? "+" : ""}{fmt(p.winLoss)}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid #374151", display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                    <span style={{ color: "#fbbf24" }}>💰 Quỹ ăn uống</span>
+                    <span style={{ color: "#fbbf24", fontWeight: 700 }}>{fund} phỉnh = {fmt(fund)}</span>
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+                <button onClick={() => setStage("playing")} style={{ ...btnOutline, flex: 1, padding: 14, borderRadius: 14 }}>← Quay lại</button>
+                <button onClick={resetGame} style={{ ...btnGreen, flex: 1, padding: 14, borderRadius: 14 }}>🔄 Game mới</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      return null;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
